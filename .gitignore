@@ -1,0 +1,27 @@
+# Build & CMake artifacts
+build/
+*.o
+*.so
+*.dylib
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# Geospatial & LiDAR data (keep folder structure, ignore large files)
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+*.las
+*.laz
+*.tif
+*.tiff
+*.ply
+*.obj
+
+# macOS & VSCode local settings
+.DS_Store
+.vscode/
