@@ -25,3 +25,21 @@ def read_point_cloud(file_path: Path) -> laspy.LasData:
 
     return las
 
+def inspect_telemetry(las: laspy.LasData) -> None:
+    # Print ASPRS classifcation counts and multi-return distribution
+    classes, class_counts = np.unique(las.classification, return_counts=True)
+    print("\nASPRS Classifications:")
+    for cls, count in zip(classes, class_counts):
+        print(f"    Class {cls:2d}: {count:,} points")
+
+    first_returns = np.sum(las.return_number == 1)
+    last_returns = np.sum(las.return_number == las.number_of_returns)
+    print(f"\nReturn Profile: First={first_returns:,} | Last={last_returns:,}")
+
+if __name__ == "__main__":
+    raw_files = sorted(Path("data/raw").glob("*.la[sz]"))
+    if not raw_files:
+        raise FileNotFoundError("No .las or .laz files found in data/raw/")
+    
+    raw_las = read_point_cloud(raw_files[0])
+    inspect_telemetry(raw_las)
