@@ -36,6 +36,18 @@ def inspect_telemetry(las: laspy.LasData) -> None:
     last_returns = np.sum(las.return_number == las.number_of_returns)
     print(f"\nReturn Profile: First={first_returns:,} | Last={last_returns:,}")
 
+def write_point_cloud(
+        las: laspy.LasData, output_path: Path, reset_classification: bool = False
+) -> None:
+    # writes LAZ file to disk
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    if reset_classification:
+        las.classification = np.ones(len(las.points), dtype=np.uint8)
+    
+    las.write(str(output_path))
+    print(f"\nSaved:    {output_path} ({len(las.points):,} points)")
+
 if __name__ == "__main__":
     raw_files = sorted(Path("data/raw").glob("*.la[sz]"))
     if not raw_files:
@@ -43,3 +55,8 @@ if __name__ == "__main__":
     
     raw_las = read_point_cloud(raw_files[0])
     inspect_telemetry(raw_las)
+    write_point_cloud(
+        raw_las,
+        Path("data/processed/01_unclassified_input.laz"),
+        reset_classification=True,
+    )
