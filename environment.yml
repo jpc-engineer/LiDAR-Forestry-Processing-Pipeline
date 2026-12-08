@@ -1,0 +1,24 @@
+name: lidar-dev
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  # C++ Build Tools & Core Libraries
+  - cmake>=3.25
+  - ninja
+  - cxx-compiler
+  - eigen
+  - pdal
+  - gdal
+  - pcl
+  - pybind11
+  # Python Geospatial & Point Cloud Stack
+  - python-pdal
+  - laspy
+  - lazrs-python
+  - pyproj
+  - rasterio
+  - numpy
+  - scipy
+  - open3d
+  - pytest
