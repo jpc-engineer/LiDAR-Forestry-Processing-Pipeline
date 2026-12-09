@@ -12,4 +12,12 @@ namespace lidar_core {
         int k_neighbors = 20,
         double std_multiplier = 2.0
     );
+
+    // Classifies bare-earth terrain points using a morphological grid-minimum filter
+    // returns ASPRS classification codes (2=ground, 1=unassigned/non-ground)
+    std::vector<uint8_t> classify_ground_points(
+        const Eigen::Ref<const Eigen::Matrix<double, Eigen::Dynamic, 3, Eigen::RowMajor>>& points,
+        double cell_size = 2.0,
+        double height_threshold = 0.5
+    );
 }

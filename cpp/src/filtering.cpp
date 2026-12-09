@@ -4,6 +4,8 @@
 #include <pcl/kdtree/kdtree_flann.h>
 #include <cmath>
 #include <numeric>
+#include <algorithm>
+#include <limits>
 
 namespace lidar_core {
 
@@ -71,6 +73,66 @@ std::vector<uint8_t> compute_sor_inlier_mask(
     }
 
     return inlier_mask;
+}
+
+// Classify ground
+std::vector<uint8_t> classify_ground_points(
+    const Eigen::Ref<const Eigen::Matrix<double, Eigen::Dynamic, 3, Eigen::RowMajor>>& points,
+    double cell_size,
+    double height_threshold
+) {
+    const size_t num_points = static_cast<size_t>(points.rows());
+    std::vector<uint8_t> classifications(num_points, 1); // Default: Class 1 (unassigned)
+    if (num_points == 0) return classifications;
+
+    // Compute spatial bounding box
+    const double min_x = points.col(0).minCoeff();
+    const double max_x = points.col(0).maxCoeff();
+    const double min_y = points.col(1).minCoeff();
+    const double max_y = points.col(1).maxCoeff();
+
+    const int cols = static_cast<int>(std::floor((max_x - min_x) / cell_size)) + 1;
+    const int rows = static_cast<int>(std::floor((max_y - min_y) / cell_size)) + 1;
+    const double inf = std::numeric_limits<double>::infinity();
+
+    // Find minimum z elevation in each grid cell (initial terrain seeds)
+    Eigen::MatrixXd min_grid = Eigen::MatrixXd::Constant(rows, cols, inf);
+    for (size_t i = 0; i < num_points; ++i) {
+        int c = static_cast<int>(std::floor((points(i, 0) - min_x) / cell_size));
+        int r = static_cast<int>(std::floor((points(i, 1) - min_y) / cell_size));
+        if (points(i, 2) < min_grid(r, c)) {
+            min_grid(r, c) = points(i, 2);
+        }
+    }
+    // Morphological erosion/opening pass (3x3 neighborhood minimum) to remove low shrubs
+    Eigen::MatrixXd ground_surface = min_grid;
+    for (int r = 0; r < rows; ++r) {
+        for (int c = 0; c < cols; ++c) {
+            double local_min = inf;
+            for (int dr = -1; dr <= 1; ++dr) {
+                for (int dc = -1; dc <= 1; ++dc) {
+                    int nr = r + dr;
+                    int nc = c + dc;
+                    if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) {
+                        local_min = std::min(local_min, min_grid(nr, nc));
+                    }
+                }
+            }
+            if (local_min < inf) {
+                ground_surface(r, c) = local_min;
+            }
+        }
+    }
+    // Classify points within height_threshold of the bare-earth surface as ASPRS class 2
+    for (size_t i = 0; i < num_points; ++i) {
+        int c = static_cast<int>(std::floor((points(i, 0) - min_x) / cell_size));
+        int r = static_cast<int>(std::floor((points(i, 1) - min_y) / cell_size));
+        double terrain_z = ground_surface(r, c);
+        if (terrain_z < inf && (points(i, 2) - terrain_z) <= height_threshold) {
+            classifications[i] = 2; // Ground
+        }
+    }
+    return classifications;
 }
 
 } // namespace lidar_core

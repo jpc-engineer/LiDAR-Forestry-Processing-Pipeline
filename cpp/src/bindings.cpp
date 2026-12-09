@@ -16,5 +16,14 @@ PYBIND11_MODULE(lidar_core, m) {
         py::arg("std_multiplier") = 2.0,
         "Compute Statistical Outlier Removal (SOR) inlier mask using a C++ KD-Tree"
     );
+
+    m.def(
+        "classify_ground_points",
+        &lidar_core::classify_ground_points,
+        py::arg("points"),
+        py::arg("cell_size") = 2.0,
+        py::arg("height_threshold") = 0.5,
+        "Classify bare-earth terrain points (ASPRS 2) using a morphological grid filter"
+    );
 }
 
