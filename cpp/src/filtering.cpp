@@ -104,32 +104,66 @@ std::vector<uint8_t> classify_ground_points(
             min_grid(r, c) = points(i, 2);
         }
     }
-    // Morphological erosion/opening pass (3x3 neighborhood minimum) to remove low shrubs
-    Eigen::MatrixXd ground_surface = min_grid;
+    // 3a. Morphological Erosion (3x3 min) to remove low vegetation clumps
+    Eigen::MatrixXd eroded = min_grid;
     for (int r = 0; r < rows; ++r) {
         for (int c = 0; c < cols; ++c) {
             double local_min = inf;
             for (int dr = -1; dr <= 1; ++dr) {
                 for (int dc = -1; dc <= 1; ++dc) {
-                    int nr = r + dr;
-                    int nc = c + dc;
-                    if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) {
+                    int nr = r + dr, nc = c + dc;
+                    if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && min_grid(nr, nc) < inf) {
                         local_min = std::min(local_min, min_grid(nr, nc));
                     }
                 }
             }
-            if (local_min < inf) {
-                ground_surface(r, c) = local_min;
+            eroded(r, c) = local_min;
+        }
+    }
+
+    // 3b. Morphological Dilation (3x3 max) to restore sloped terrain elevation
+    Eigen::MatrixXd ground_surface = eroded;
+    for (int r = 0; r < rows; ++r) {
+        for (int c = 0; c < cols; ++c) {
+            double local_max = -inf;
+            for (int dr = -1; dr <= 1; ++dr) {
+                for (int dc = -1; dc <= 1; ++dc) {
+                    int nr = r + dr, nc = c + dc;
+                    if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && eroded(nr, nc) < inf) {
+                        local_max = std::max(local_max, eroded(nr, nc));
+                    }
+                }
+            }
+            if (local_max > -inf) {
+                ground_surface(r, c) = local_max;
             }
         }
     }
-    // Classify points within height_threshold of the bare-earth surface as ASPRS class 2
+    // Bilinear interpolation of the bare-earth surface to eliminate 2m grid stair-stepping
     for (size_t i = 0; i < num_points; ++i) {
-        int c = static_cast<int>(std::floor((points(i, 0) - min_x) / cell_size));
-        int r = static_cast<int>(std::floor((points(i, 1) - min_y) / cell_size));
-        double terrain_z = ground_surface(r, c);
-        if (terrain_z < inf && (points(i, 2) - terrain_z) <= height_threshold) {
-            classifications[i] = 2; // Ground
+        // Continuous grid coordinates relative to cell centers
+        double gx = (points(i, 0) - min_x) / cell_size - 0.5;
+        double gy = (points(i, 1) - min_y) / cell_size - 0.5;
+
+        int c0 = std::max(0, std::min(cols - 1, static_cast<int>(std::floor(gx))));
+        int r0 = std::max(0, std::min(rows - 1, static_cast<int>(std::floor(gy))));
+        int c1 = std::min(cols - 1, c0 + 1);
+        int r1 = std::min(rows - 1, r0 + 1);
+
+        double wx = std::max(0.0, std::min(1.0, gx - c0));
+        double wy = std::max(0.0, std::min(1.0, gy - r0));
+
+        double z00 = ground_surface(r0, c0);
+        double z10 = ground_surface(r0, c1);
+        double z01 = ground_surface(r1, c0);
+        double z11 = ground_surface(r1, c1);
+
+        if (z00 < inf && z10 < inf && z01 < inf && z11 < inf) {
+            double terrain_z = (1.0 - wy) * ((1.0 - wx) * z00 + wx * z10)
+                             + wy * ((1.0 - wx) * z01 + wx * z11);
+            if ((points(i, 2) - terrain_z) <= height_threshold) {
+                classifications[i] = 2; // ASPRS Class 2: Ground
+            }
         }
     }
     return classifications;
