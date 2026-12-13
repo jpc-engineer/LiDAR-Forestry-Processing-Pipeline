@@ -4,7 +4,8 @@ import numpy as np
 import rasterio
 from rasterio.transform import from_origin
 from scipy.interpolate import griddata
-from scipy.ndimage import maximum_filter
+from scipy.ndimage import maximum_filter, gaussian_filter, watershed_ift
+
 from io_georef import read_point_cloud
 
 def generate_terrain_and_canopy_rasters(
@@ -79,13 +80,83 @@ def generate_terrain_and_canopy_rasters(
 
     return dtm, dsm, chm
 
+def segment_individual_trees(
+    chm: np.ndarray,
+    output_dir: Path,
+    resolution: float = 1.0,
+    min_tree_height: float = 2.0,
+    min_crown_distance: int = 3,
+    epsg: int = 7855,
+    min_x: float = 0.0,
+    max_y: float = 0.0,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Detects treetops via local maxima and delineates individual crowns via watershed segmentation."""
+    # 1. Smooth CHM to prevent false double-peaks on wide eucalyptus/banksia crowns
+    chm_smooth = gaussian_filter(chm, sigma=1.0)
+
+    # 2. Detect treetop local maxima using a circular/square neighborhood window
+    window_size = 2 * min_crown_distance + 1
+    local_max = (chm_smooth == maximum_filter(chm_smooth, size=window_size))
+    treetop_mask = local_max & (chm_smooth >= min_tree_height)
+    treetop_coords = np.argwhere(treetop_mask)
+
+    # 3. Create unique integer markers for each detected treetop (0 = unlabeled background)
+    markers = np.zeros_like(chm, dtype=np.int32)
+    for tree_id, (r, c) in enumerate(treetop_coords, start=1):
+        markers[r, c] = tree_id
+
+    # 4. Run marker-controlled watershed on inverted uint16 elevation surface
+    # Scale inverted CHM to [0, 65535] for scipy.ndimage.watershed_ift
+    max_h = max(float(np.max(chm_smooth)), 1.0)
+    cost_surface = np.clip((1.0 - (chm_smooth / max_h)) * 65534, 0, 65534).astype(np.uint16)
+    crown_labels = watershed_ift(cost_surface, markers)
+
+    # Mask out non-canopy pixels below min_tree_height
+    crown_labels[chm < min_tree_height] = 0
+
+    num_trees = len(treetop_coords)
+    treetop_heights = chm[treetop_coords[:, 0], treetop_coords[:, 1]] if num_trees > 0 else np.array([0.0])
+
+    print(f"\nIndividual Tree Segmentation:")
+    print(f"  Trees Detected:   {num_trees:,} (stem density: {num_trees / 25.0:.1f} trees/ha)")
+    print(f"  Mean Tree Height: {np.mean(treetop_heights):.2f}m | Max: {np.max(treetop_heights):.2f}m")
+
+    # 5. Export georeferenced crown-label raster
+    out_file = output_dir / "05_tree_crowns.tif"
+    transform = from_origin(min_x, max_y, resolution, resolution)
+    with rasterio.open(
+        out_file,
+        "w",
+        driver="GTiff",
+        height=crown_labels.shape[0],
+        width=crown_labels.shape[1],
+        count=1,
+        dtype="int32",
+        crs=f"EPSG:{epsg}",
+        transform=transform,
+        compress="lzw",
+    ) as dst:
+        dst.write(crown_labels.astype(np.int32), 1)
+    print(f"Exported: {out_file}")
+
+    return crown_labels, treetop_coords
 
 if __name__ == "__main__":
     classified_las = read_point_cloud(Path("data/processed/03_ground_classified.laz"))
-    generate_terrain_and_canopy_rasters(
+    dtm, dsm, chm = generate_terrain_and_canopy_rasters(
         classified_las,
         output_dir=Path("data/processed"),
         resolution=1.0,
         epsg=7855,
     )
 
+    segment_individual_trees(
+        chm=chm,
+        output_dir=Path("data/processed"),
+        resolution=1.0,
+        min_tree_height=2.0,
+        min_crown_distance=3,
+        epsg=7855,
+        min_x=np.floor(classified_las.header.x_min),
+        max_y=np.ceil(classified_las.header.y_max),
+    )
