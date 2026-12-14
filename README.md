@@ -78,7 +78,7 @@ conda env create -f environment.yml
 conda activate lidar-dev
 ```
 
-*(Note for macOS Apple Silicon users: if NumPy and PCL link separate OpenMP runtimes, set `conda env config vars set KMP_DUPLICATE_LIB_OK=TRUE` inside the `lidar-dev` environment.)*
+*(Note if you're using macOS Apple Silicon: if NumPy and PCL link separate OpenMP runtimes, set `conda env config vars set KMP_DUPLICATE_LIB_OK=TRUE` inside the `lidar-dev` environment.)*
 
 ### 2. Compile the C++ Core (`lidar_core`)
 ```bash
