@@ -1,0 +1,24 @@
+paths:
+  input_laz: "data/raw/sydenham_inlet.laz"
+  output_dir: "data/processed"
+
+georeferencing:
+  target_epsg: 7855  # GDA2020 / MGA Zone 55
+  reset_input_classifications: true
+
+noise_filtering:
+  k_neighbors: 20
+  std_multiplier: 2.5
+
+ground_filtering:
+  cell_size: 2.0
+  height_threshold: 0.25
+  run_benchmark: true
+
+canopy_modeling:
+  raster_resolution: 1.0
+  min_tree_height: 2.0
+  min_crown_distance: 3
+
+mesh_reconstruction:
+  terrain_grid_step: 2.0
